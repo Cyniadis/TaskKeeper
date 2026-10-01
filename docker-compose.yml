@@ -1,0 +1,13 @@
+services:
+  taskkeeper:
+    build: .
+    container_name: taskkeeper
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      TZ: Europe/Paris
+    volumes:
+      # Dossier du NAS qui contient le fichier SQLite : c'est ce qui
+      # conserve vos données d'un jour à l'autre (et après une mise à jour).
+      - ./data:/data

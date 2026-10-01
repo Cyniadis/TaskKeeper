@@ -1,0 +1,124 @@
+{# Fragment HTMX : toujours renvoyé en entier, la racine garde id="plan". #}
+<div id="plan" class="space-y-3">
+  {% if view is none %}
+    <div class="card bg-base-100 shadow">
+      <div class="card-body items-center text-center">
+        <p class="opacity-70">Aucune liste pour l'instant.</p>
+        <button class="btn btn-primary"
+                hx-post="/plan/generate" hx-target="#plan" hx-swap="outerHTML">
+          Générer la liste du jour
+        </button>
+      </div>
+    </div>
+  {% else %}
+
+    {% if view.is_stale %}
+      <div role="alert" class="alert alert-warning flex-col items-start sm:flex-row sm:items-center">
+        <span>Cette liste date du <strong>{{ view.generated_on | date_fr }}</strong>.
+          Ce que vous cochez est enregistré à cette date.</span>
+        <button class="btn btn-sm"
+                hx-post="/plan/generate" hx-target="#plan" hx-swap="outerHTML">
+          Régénérer pour aujourd'hui
+        </button>
+      </div>
+    {% endif %}
+
+    <div class="card bg-base-100 shadow">
+      <div class="card-body p-4 gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm">
+            <strong>{{ view.done_minutes }} / {{ view.total_minutes }} min</strong>
+            · {{ view.items | length }} tâches
+          </span>
+          {% if not view.is_stale %}
+            <button class="btn btn-sm btn-outline"
+                    hx-post="/plan/generate" hx-target="#plan" hx-swap="outerHTML"
+                    hx-confirm="Régénérer la liste ? Les tâches non cochées seront re-sélectionnées.">
+              🔄 Régénérer
+            </button>
+          {% endif %}
+        </div>
+        <progress class="progress progress-success w-full" value="{{ view.progress_pct }}" max="100"></progress>
+        <span class="text-xs opacity-60">Budget {{ view.budget }} min (±{{ view.flexibility_pct }} %)</span>
+      </div>
+    </div>
+
+    {% if not view.items %}
+      <div class="alert">Rien à faire pour le moment 🎉</div>
+    {% else %}
+      <ul class="bg-base-100 rounded-box shadow divide-y divide-base-300">
+        {% for vi in view.items %}
+          {% set t = vi.task %}
+          <li class="flex items-center gap-3 p-3">
+            <input type="checkbox" class="checkbox checkbox-lg checkbox-success shrink-0"
+                   aria-label="Fait : {{ t.name }}"
+                   {% if vi.completed %}checked{% endif %}
+                   hx-post="/plan/toggle/{{ t.id }}" hx-trigger="change"
+                   hx-target="#plan" hx-swap="outerHTML">
+
+            <span class="text-xl shrink-0" aria-hidden="true">{{ t.icon }}</span>
+
+            <div class="min-w-0 flex-1">
+              <div class="{{ 'line-through opacity-50' if vi.completed else '' }} break-words">{{ t.name }}</div>
+              <div class="flex flex-wrap items-center gap-1 text-xs mt-0.5">
+                {% if t.is_recurring %}
+                  <span title="Priorité {{ '%.1f' | format(vi.priority) }}">
+                    {{ {'high': '🔴', 'mid': '🟡', 'low': '⚪'}[vi.priority_level] }}
+                  </span>
+                {% else %}
+                  <span class="badge badge-info badge-sm">ponctuelle</span>
+                {% endif %}
+                {% if vi.late_days > 0 and not vi.completed %}
+                  <span class="badge badge-error badge-sm">en retard de {{ vi.late_days }} j</span>
+                {% endif %}
+                {% if vi.rescheduled %}
+                  <span class="badge badge-warning badge-sm">reporté</span>
+                {% endif %}
+                <span class="opacity-60">{{ t.duration }} min</span>
+                {% if view.is_stale and vi.completed %}
+                  <button class="link link-primary"
+                          hx-post="/plan/done-today/{{ t.id }}" hx-target="#plan" hx-swap="outerHTML">
+                    c'était aujourd'hui
+                  </button>
+                {% endif %}
+              </div>
+            </div>
+
+            {% if not vi.completed %}
+              <details class="dropdown dropdown-end shrink-0">
+                <summary class="btn btn-ghost btn-sm" aria-label="Reporter ou annuler">⋯</summary>
+                <ul class="dropdown-content menu bg-base-100 rounded-box z-20 w-64 p-2 shadow-lg border border-base-300">
+                  {% if t.is_recurring %}
+                    <li><button hx-post="/plan/reschedule/{{ t.id }}" hx-vals='{"when": "today"}'
+                                hx-target="#plan" hx-swap="outerHTML">📅 Aujourd'hui</button></li>
+                    <li><button hx-post="/plan/reschedule/{{ t.id }}" hx-vals='{"when": "weekend"}'
+                                hx-target="#plan" hx-swap="outerHTML">🛌 Week-end</button></li>
+                    <li><button hx-post="/plan/reschedule/{{ t.id }}" hx-vals='{"when": "next"}'
+                                hx-target="#plan" hx-swap="outerHTML">
+                      ⏭ Prochaine échéance{% if vi.next_due %} ({{ vi.next_due | date_short_fr }}){% endif %}
+                    </button></li>
+                    <li>
+                      <form class="flex items-center gap-2 p-1"
+                            hx-post="/plan/reschedule/{{ t.id }}" hx-target="#plan" hx-swap="outerHTML">
+                        <input type="hidden" name="when" value="date">
+                        <input type="date" name="day" required min="{{ today.isoformat() }}"
+                               class="input input-bordered input-sm w-full">
+                        <button class="btn btn-sm btn-primary">OK</button>
+                      </form>
+                    </li>
+                    <li><button class="text-error"
+                                hx-post="/plan/skip/{{ t.id }}" hx-target="#plan" hx-swap="outerHTML"
+                                hx-confirm="Annuler « {{ t.name }} » pour cette fois ?">✕ Annuler cette fois</button></li>
+                  {% else %}
+                    <li><button hx-post="/plan/unschedule/{{ t.id }}"
+                                hx-target="#plan" hx-swap="outerHTML">✓ Retirer d'aujourd'hui</button></li>
+                  {% endif %}
+                </ul>
+              </details>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endif %}
+</div>

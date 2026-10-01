@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TaskKeeper{% endblock %}</title>
+  {# Étape 1 : DaisyUI/Tailwind/HTMX via CDN. Ils seront embarqués localement
+     (sans dépendre d'Internet) avant le déploiement sur le NAS. #}
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2"></script>
+  <script>
+    // Thème clair/sombre : suit le système, mémorisé après un choix manuel.
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("theme"); } catch (e) {}
+      var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", saved || (dark ? "dark" : "light"));
+    })();
+    function toggleTheme() {
+      var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    }
+  </script>
+</head>
+<body class="min-h-screen bg-base-200">
+  <header class="navbar bg-base-100 shadow-sm sticky top-0 z-10">
+    <div class="flex-1"><span class="text-lg font-bold px-2">TaskKeeper</span></div>
+    <button class="btn btn-ghost btn-circle" onclick="toggleTheme()" aria-label="Changer de thème">🌓</button>
+  </header>
+
+  <main class="max-w-3xl mx-auto p-4 pb-24">
+    {% block content %}{% endblock %}
+  </main>
+
+  {# Navigation en bas sur mobile, façon application #}
+  <nav class="btm-nav fixed bottom-0 bg-base-100 border-t border-base-300 z-10">
+    {% for key, href, label in tabs %}
+      <a href="{{ href }}" class="{{ 'active' if key == active else '' }}">
+        <span class="btm-nav-label text-xs">{{ label }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+</body>
+</html>
