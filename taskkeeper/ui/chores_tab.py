@@ -1,17 +1,18 @@
-"""The 'Chores' tab: today's compact chore list."""
+"""The 'Chores' tab: today's compact chore list (recurring chores + one-time
+tasks scheduled for today)."""
 from __future__ import annotations
 
 from datetime import date, timedelta
 
 import streamlit as st
 
-from ..domain.task import Category, RecurringChore
-from ..services.chore_service import ChoreService
+from ..domain.task import Category, OneTimeTask, RecurringChore
+from ..services.chore_service import ChoreService, OneTimeTaskService
 from .components import render_reschedule, render_task_row
-from .format import format_date_fr
+from .format import format_date_fr, format_date_short_fr
 
 _SORT_FIELDS = {
-    "Priorité": lambda c: c.priority,
+    "Priorité": lambda c: getattr(c, "priority", 0.0),
     "Durée": lambda c: c.duration,
     "Nom": lambda c: c.name.lower(),
     "Catégorie": lambda c: c.category.label,
@@ -47,14 +48,14 @@ def _render_header(service: ChoreService, current_date: date) -> None:
         st.checkbox("Show rescheduled", key="chores_show_rescheduled")
 
 
-def _render_progress(chores: list[RecurringChore], daily_budget: int) -> None:
+def _render_progress(chores: list, daily_budget: int) -> None:
     active_minutes = sum(c.duration for c in chores if not c.is_completed())
     with st.container(horizontal=True, width="content"):
         st.caption(f"**{active_minutes} / {daily_budget} min** — {len(chores)} tasks")
         st.progress(min(1.0, active_minutes / daily_budget) if daily_budget else 0.0, width=500)
 
 
-def _render_category_filter(chores: list[RecurringChore]) -> list[Category] | None:
+def _render_category_filter(chores: list) -> list[Category] | None:
     used_categories = sorted({c.category for c in chores}, key=lambda cat: cat.label)
     with st.container(horizontal=True, gap="xxsmall", vertical_alignment="center", width="content"):
         st.markdown("**Filter**")
@@ -87,13 +88,56 @@ def _render_toolbar() -> None:
         st.toggle("Details", key="chores_show_details", label_visibility="collapsed")
 
 
-def render(service: ChoreService, current_date: date) -> None:
+def _render_onetime_row(
+    task: OneTimeTask,
+    current_date: date,
+    onetime_service: OneTimeTaskService,
+    *,
+    show_details: bool,
+) -> None:
+    """Row for a one-time task scheduled for today — same column layout as
+    render_task_row, minus priority/prereq, plus a 'ponctuelle' badge."""
+    is_done = task.is_completed_on(current_date)
+
+    st.checkbox(
+        "done",
+        value=is_done,
+        key=f"chk_{task.id}",
+        label_visibility="collapsed",
+        on_change=lambda tid=task.id: onetime_service.toggle_complete(tid, current_date),
+    )
+    st.markdown("⚪", width="content")
+    st.markdown(task.category.icon, width=10)
+
+    with st.container(horizontal=True, vertical_alignment="center",
+                      gap="small", width="stretch", horizontal_alignment="left"):
+        st.markdown(f"~~{task.name}~~" if task.is_completed() else task.name, width="content")
+        st.badge("ponctuelle", color="blue")
+
+    if show_details:
+        with st.container(horizontal=True, width="content"):
+            st.caption("—")
+            shown = task.done_date if is_done else task.due_date
+            st.caption(format_date_short_fr(shown) if shown else "—", width=80)
+
+    st.caption(f"{task.duration} min", width=50)
+
+    with st.popover(":material/edit_calendar:", width="content"):
+        st.button(
+            "✓ Retirer d'aujourd'hui",
+            key=f"chores_unsched_{task.id}",
+            width="stretch",
+            on_click=lambda tid=task.id: onetime_service.unschedule(tid),
+        )
+
+
+def render(service: ChoreService, onetime_service: OneTimeTaskService, current_date: date) -> None:
     _init_widget_state()
 
     with st.container(width="content", horizontal_alignment="distribute"):
         _render_header(service, current_date)
 
-        all_today = service.get_today(current_date)
+        all_today = service.get_today(current_date) + onetime_service.get_today(current_date)
 
         # Build an index of ALL chores (not just today's) so the prereq
         # badge in render_task_row can resolve any prerequisite id.
@@ -134,6 +178,13 @@ def render(service: ChoreService, current_date: date) -> None:
                         gap="small",
                         width=700,
                     ):
+                        if isinstance(chore, OneTimeTask):
+                            _render_onetime_row(
+                                chore, current_date, onetime_service,
+                                show_details=show_details,
+                            )
+                            continue
+
                         render_task_row(
                             chore, current_date,
                             show_details=show_details,

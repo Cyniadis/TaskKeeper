@@ -150,11 +150,12 @@ class ChoreService:
                     chore.prereq_id = None
                     self._repo.update(chore)
 
-    def next_due_date(self, chore_id: str, from_date: date = None) -> date | None:
+    def next_due_date(self, chore_id: str, from_date: date | None = None) -> date | None:
         chore = self._repo.get(chore_id)
         if chore is None:
             return None
-            from_date = chore.due_date
+        if from_date is None:
+            from_date = chore.due_date or date.today()
         return chore.get_next_due_date(from_date)
 
     def apply_edits(self, chore_id: str, changes: dict) -> None:
@@ -307,6 +308,15 @@ class OneTimeTaskService:
 
     def get_scheduled(self) -> list[OneTimeTask]:
         return [t for t in self._repo.get_all() if t.is_manually_rescheduled()]
+
+    def get_today(self, current_date: date) -> list[OneTimeTask]:
+        """Tâches ponctuelles à afficher dans l'onglet Chores : planifiées
+        et soit pas encore faites, soit faites aujourd'hui."""
+        return [
+            t for t in self._repo.get_all()
+            if t.is_manually_rescheduled()
+            and (not t.is_completed() or t.is_completed_on(current_date))
+        ]
 
     def schedule_for_today(self, task_id: str, current_date: date) -> None:
         task = self._repo.get(task_id)

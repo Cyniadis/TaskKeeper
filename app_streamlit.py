@@ -136,7 +136,7 @@ def main() -> None:
     )
 
     with chores_ui:
-        chores_tab.render(services.chores, today)
+        chores_tab.render(services.chores, services.onetime, today)
 
     with library_ui:
         library_tab.render(services.chores)
