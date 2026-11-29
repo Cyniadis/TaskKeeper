@@ -27,3 +27,10 @@ class GroceryItem:
     def mark_bought(self, day: date) -> None:
         self.state = GroceryState.BOUGHT
         self.last_bought_date = day
+
+    def set_state(self, state: GroceryState, today: date) -> None:
+        """« Acheté » enregistre la date d'achat ; les autres états la conservent."""
+        if state is GroceryState.BOUGHT:
+            self.mark_bought(today)
+        else:
+            self.state = state

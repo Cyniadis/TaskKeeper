@@ -11,6 +11,7 @@ from . import config
 from .persistence.db import (
     GroceryRepository, PlanRepository, SettingsRepository, TaskRepository, make_engine,
 )
+from .services.grocery_service import GroceryService
 from .services.plan_service import PlanService
 
 
@@ -20,16 +21,19 @@ class Services:
     groceries: GroceryRepository
     settings: SettingsRepository
     plan: PlanService
+    grocery: GroceryService
 
 
 def build_services(engine: Engine) -> Services:
     tasks = TaskRepository(engine)
     settings = SettingsRepository(engine)
+    groceries = GroceryRepository(engine)
     return Services(
         tasks=tasks,
-        groceries=GroceryRepository(engine),
+        groceries=groceries,
         settings=settings,
         plan=PlanService(tasks, PlanRepository(engine), settings),
+        grocery=GroceryService(groceries),
     )
 
 

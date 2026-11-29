@@ -1,4 +1,4 @@
-"""Routes web. L'écran « Aujourd'hui » est réel ; les autres pages sont à venir."""
+"""Routes web : « Aujourd'hui » et « Courses » sont réels ; les autres pages sont à venir."""
 from __future__ import annotations
 
 from datetime import date
@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from ..deps import Services, get_services, get_today
+from ..domain.grocery import GroceryState
 from ..services.plan_service import weekend_date
 from ..ui_format import format_date_fr, format_date_short_fr
 
@@ -142,12 +143,114 @@ def plan_unschedule(
     return _plan_partial(request, services, today)
 
 
-# -- pages à venir -------------------------------------------------------------
+# -- Courses -----------------------------------------------------------------------
+
+_GROCERY_GROUPS = [
+    (GroceryState.TO_BUY, "À acheter"),
+    (GroceryState.BOUGHT, "Acheté"),
+    (GroceryState.NOT_TO_BUY, "Ne pas acheter"),
+]
+
+
+def _grocery_mode(mode: str) -> str:
+    """'list' (gestion de la liste) ou 'shop' (mode courses : « ne pas acheter » masqué)."""
+    return mode if mode in ("list", "shop") else "list"
+
+
+def _groceries_context(services: Services, mode: str) -> dict:
+    mode = _grocery_mode(mode)
+    items = services.grocery.list_items()
+    groups = [
+        (state, label, [g for g in items if g.state is state])
+        for state, label in _GROCERY_GROUPS
+        if not (mode == "shop" and state is GroceryState.NOT_TO_BUY)
+    ]
+    return {"mode": mode, "groups": groups, "total": len(items)}
+
+
+def _groceries_partial(request: Request, services: Services, mode: str) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request, "_groceries.html", _groceries_context(services, mode)
+    )
+
 
 @router.get("/courses", response_class=HTMLResponse)
-def groceries_page(request: Request, today: date = Depends(get_today)):
-    return _placeholder(request, "groceries", "Courses", today)
+def groceries_page(
+    request: Request,
+    mode: str = "list",
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    return templates.TemplateResponse(
+        request,
+        "groceries.html",
+        {
+            "tabs": _TABS, "active": "groceries", "title": "Courses", "today": today,
+            **_groceries_context(services, mode),
+        },
+    )
 
+
+@router.get("/courses/view", response_class=HTMLResponse)
+def groceries_view(
+    request: Request, mode: str = "list", services: Services = Depends(get_services)
+):
+    return _groceries_partial(request, services, mode)
+
+
+@router.post("/courses/add", response_class=HTMLResponse)
+def groceries_add(
+    request: Request,
+    name: str = Form(""),
+    mode: str = Form("list"),
+    services: Services = Depends(get_services),
+):
+    services.grocery.add(name)
+    return _groceries_partial(request, services, mode)
+
+
+@router.post("/courses/state/{item_id}", response_class=HTMLResponse)
+def groceries_set_state(
+    item_id: str,
+    request: Request,
+    state: str = Form(...),
+    mode: str = Form("list"),
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    try:
+        new_state = GroceryState(state)
+    except ValueError:
+        new_state = None
+    if new_state is not None:
+        services.grocery.set_state(item_id, new_state, today)
+    return _groceries_partial(request, services, mode)
+
+
+@router.post("/courses/rename/{item_id}", response_class=HTMLResponse)
+def groceries_rename(
+    item_id: str,
+    request: Request,
+    name: str = Form(""),
+    mode: str = Form("list"),
+    services: Services = Depends(get_services),
+):
+    services.grocery.rename(item_id, name)
+    return _groceries_partial(request, services, mode)
+
+
+@router.post("/courses/delete/{item_id}", response_class=HTMLResponse)
+def groceries_delete(
+    item_id: str,
+    request: Request,
+    mode: str = Form("list"),
+    services: Services = Depends(get_services),
+):
+    services.grocery.remove(item_id)
+    return _groceries_partial(request, services, mode)
+
+
+# -- pages à venir -------------------------------------------------------------
 
 @router.get("/bibliotheque", response_class=HTMLResponse)
 def library_page(request: Request, today: date = Depends(get_today)):
