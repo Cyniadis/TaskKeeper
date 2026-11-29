@@ -25,22 +25,25 @@
   </script>
 </head>
 <body class="min-h-screen bg-base-200">
-  <header class="navbar bg-base-100 shadow-sm sticky top-0 z-10">
-    <div class="flex-1"><span class="text-lg font-bold px-2">TaskKeeper</span></div>
-    <button class="btn btn-ghost btn-circle" onclick="toggleTheme()" aria-label="Changer de thème">🌓</button>
+  {# En-tête fixe : marque + thème, puis les onglets (défilables si l'écran est étroit) #}
+  <header class="sticky top-0 z-30 bg-base-100 shadow-sm">
+    <div class="max-w-3xl mx-auto px-3">
+      <div class="flex items-center justify-between h-10">
+        <span class="font-bold">TaskKeeper</span>
+        <button class="btn btn-ghost btn-xs btn-circle" onclick="toggleTheme()" aria-label="Changer de thème">🌓</button>
+      </div>
+      <nav class="tabs tabs-bordered tabs-sm flex-nowrap overflow-x-auto -mx-3 px-1" aria-label="Navigation">
+        {% for key, href, label in tabs %}
+          <a href="{{ href }}"
+             class="tab flex-1 !px-[3px] !text-xs sm:!text-sm whitespace-nowrap {{ 'tab-active font-semibold' if key == active else '' }}"
+             {% if key == active %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
   </header>
 
-  <main class="max-w-3xl mx-auto p-4 pb-24">
+  <main class="max-w-3xl mx-auto p-3 pb-8">
     {% block content %}{% endblock %}
   </main>
-
-  {# Navigation en bas sur mobile, façon application #}
-  <nav class="btm-nav fixed bottom-0 bg-base-100 border-t border-base-300 z-10">
-    {% for key, href, label in tabs %}
-      <a href="{{ href }}" class="{{ 'active' if key == active else '' }}">
-        <span class="btm-nav-label text-xs">{{ label }}</span>
-      </a>
-    {% endfor %}
-  </nav>
 </body>
 </html>

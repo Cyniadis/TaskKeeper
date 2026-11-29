@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Aujourd'hui · TaskKeeper{% endblock %}
 {% block content %}
-  <h1 class="text-2xl font-bold">Aujourd'hui</h1>
-  <p class="opacity-70 mb-4">{{ today | date_fr }}</p>
+  <h1 class="text-lg font-bold leading-tight">Aujourd'hui
+    <span class="text-sm font-normal opacity-70">· {{ today | date_fr }}</span></h1>
+  <div class="mb-2"></div>
   {% include "_plan.html" %}
 {% endblock %}
