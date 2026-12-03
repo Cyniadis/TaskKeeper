@@ -1,0 +1,29 @@
+{# Fragment HTMX : racine id="backup". Après une restauration réussie, le formulaire de
+   réglages est aussi renvoyé (échange hors-cible) pour afficher les valeurs restaurées. #}
+<section id="backup" class="card bg-base-100 shadow">
+  <div class="card-body p-3 gap-2">
+    <h2 class="font-semibold">Sauvegarde</h2>
+    <p class="text-xs opacity-60">Un fichier JSON contient toutes vos données : tâches, courses, réglages et liste du jour.</p>
+
+    <a class="btn btn-sm btn-outline w-full" href="/parametres/export" download>⬇ Exporter (JSON)</a>
+
+    <form class="space-y-2" hx-post="/parametres/import" hx-encoding="multipart/form-data"
+          hx-target="#backup" hx-swap="outerHTML"
+          hx-confirm="Remplacer TOUTES les données actuelles par le contenu de ce fichier ?">
+      <input type="file" name="file" accept=".json,application/json" required
+             class="file-input file-input-bordered file-input-sm w-full" aria-label="Fichier de sauvegarde">
+      <button class="btn btn-warning btn-sm w-full">⬆ Restaurer depuis ce fichier</button>
+    </form>
+
+    {% if summary %}
+      <div role="status" class="alert alert-success py-2 text-sm">
+        Restauré : {{ summary.tasks }} tâche{{ 's' if summary.tasks > 1 else '' }},
+        {{ summary.groceries }} article{{ 's' if summary.groceries > 1 else '' }} de courses{% if summary.plan_items is not none %},
+        liste du jour ({{ summary.plan_items }} ligne{{ 's' if summary.plan_items > 1 else '' }}){% endif %}.
+      </div>
+    {% elif restore_error %}
+      <div role="alert" class="alert alert-error py-2 text-sm">{{ restore_error }} Rien n'a été modifié.</div>
+    {% endif %}
+  </div>
+</section>
+{% if refresh_settings %}{% include "_settings_form.html" %}{% endif %}

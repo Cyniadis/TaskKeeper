@@ -229,13 +229,20 @@ class SettingsRepository:
                 values[f.name] = PriorityMode(raw) if f.name == "priority_mode" else raw
         return dataclasses.replace(defaults, **values)
 
+    @staticmethod
+    def rows_for(settings: PlanSettings) -> list[SettingRow]:
+        rows = []
+        for f in dataclasses.fields(PlanSettings):
+            value = getattr(settings, f.name)
+            if isinstance(value, PriorityMode):
+                value = value.value
+            rows.append(SettingRow(key=f.name, value=json.dumps(value)))
+        return rows
+
     def save(self, settings: PlanSettings) -> None:
         with Session(self._engine) as s:
-            for f in dataclasses.fields(PlanSettings):
-                value = getattr(settings, f.name)
-                if isinstance(value, PriorityMode):
-                    value = value.value
-                s.merge(SettingRow(key=f.name, value=json.dumps(value)))
+            for row in self.rows_for(settings):
+                s.merge(row)
             s.commit()
 
 

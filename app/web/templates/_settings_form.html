@@ -1,0 +1,90 @@
+{# Fragment HTMX : la racine est le formulaire (id="settings-form"), renvoyé en entier.
+   `oob` : inclus dans la réponse d'une restauration, il remplace alors le formulaire affiché. #}
+
+{% macro num(name, label, unit='', hint='') %}
+  <label class="form-control">
+    <span class="label-text text-sm">{{ label }}{% if unit %} <span class="opacity-60">({{ unit }})</span>{% endif %}</span>
+    <input type="text" inputmode="decimal" name="{{ name }}" value="{{ v[name] }}" required
+           class="input input-bordered input-sm {{ 'input-error' if errors.get(name) else '' }}">
+    {% if hint %}<span class="label-text-alt opacity-60 leading-tight mt-0.5">{{ hint }}</span>{% endif %}
+    {% if errors.get(name) %}<span class="text-error text-xs" role="alert">{{ errors[name] }}</span>{% endif %}
+  </label>
+{% endmacro %}
+
+<form id="settings-form" class="space-y-3"
+      hx-post="/parametres/save" hx-target="#settings-form" hx-swap="outerHTML"
+      {% if oob %}hx-swap-oob="true"{% endif %}>
+
+  {% if message %}
+    <div role="status" class="alert alert-success py-2 text-sm">{{ message }}</div>
+  {% elif errors %}
+    <div role="alert" class="alert alert-error py-2 text-sm">Corrigez les champs signalés : rien n'a été enregistré.</div>
+  {% endif %}
+
+  <section class="card bg-base-100 shadow">
+    <div class="card-body p-3 gap-2">
+      <h2 class="font-semibold">Journée</h2>
+      <div class="grid grid-cols-2 gap-2">
+        {{ num('daily_budget', 'Budget quotidien', 'min') }}
+        {{ num('flexibility_pct', 'Flexibilité', '± %') }}
+      </div>
+      <p class="text-xs opacity-60">La liste vise le budget, mais peut le dépasser ou ne pas l'atteindre de cette marge pour retenir les tâches les plus prioritaires.</p>
+    </div>
+  </section>
+
+  <section class="card bg-base-100 shadow">
+    <div class="card-body p-3 gap-2">
+      <h2 class="font-semibold">Montée de la priorité avec le retard</h2>
+      <label class="form-control">
+        <span class="label-text text-sm">Mode</span>
+        <select name="priority_mode" class="select select-bordered select-sm {{ 'select-error' if errors.get('priority_mode') else '' }}">
+          <option value="linear" {{ 'selected' if v['priority_mode'] == 'linear' else '' }}>Linéaire</option>
+          <option value="proportional" {{ 'selected' if v['priority_mode'] == 'proportional' else '' }}>Proportionnelle</option>
+        </select>
+        <span class="label-text-alt opacity-60 leading-tight mt-0.5">Linéaire : même montée pour toutes les tâches. Proportionnelle : une tâche fréquente monte plus vite qu'une tâche rare.</span>
+        {% if errors.get('priority_mode') %}<span class="text-error text-xs" role="alert">{{ errors['priority_mode'] }}</span>{% endif %}
+      </label>
+      {{ num('lateness_speed', 'Linéaire : points par jour de retard', 'pts',
+             'Ajoutés à la priorité initiale pour chaque jour de retard.') }}
+      <div class="grid grid-cols-2 gap-2">
+        {{ num('proportional_factor', 'Proportionnel : points par intervalle', 'pts',
+               'Une tâche quotidienne monte plus vite qu\'une annuelle.') }}
+        {{ num('proportional_cap', 'Proportionnel : plafond', '× priorité',
+               'La montée ne dépasse pas ce multiple de la priorité initiale.') }}
+      </div>
+    </div>
+  </section>
+
+  <details class="card bg-base-100 shadow">
+    <summary class="card-body p-3 font-semibold cursor-pointer">Réglages avancés</summary>
+    <div class="px-3 pb-3 space-y-3">
+      <div class="space-y-2">
+        <h3 class="text-sm font-semibold">Jour préféré</h3>
+        <div class="grid grid-cols-2 gap-2">
+          {{ num('weekday_bonus', 'Bonus de score', 'pts', 'Ajouté le jour préféré de la tâche.') }}
+          {{ num('advance_days', 'Avancement', 'jours', 'Une tâche peut passer jusqu\'à N jours avant son échéance.') }}
+        </div>
+      </div>
+      <div class="space-y-2">
+        <h3 class="text-sm font-semibold">Retard excessif (tâche imposée)</h3>
+        <p class="text-xs opacity-60">Une tâche est imposée dans la liste, même hors budget, quand son retard dépasse <em>intervalle × facteur</em>, borné par le minimum et le maximum.</p>
+        <div class="grid grid-cols-3 gap-2">
+          {{ num('overdue_factor', 'Facteur', '×') }}
+          {{ num('overdue_min_days', 'Minimum', 'j') }}
+          {{ num('overdue_max_days', 'Maximum', 'j') }}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          {{ num('big_task_minutes', 'Grosse tâche dès', 'min') }}
+          {{ num('max_big_overdue_per_day', 'Grosses imposées / jour', '', '0 : aucune.') }}
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <div class="flex items-center gap-2">
+    <button type="button" class="btn btn-ghost btn-sm"
+            hx-post="/parametres/reset" hx-target="#settings-form" hx-swap="outerHTML"
+            hx-confirm="Rétablir toutes les valeurs par défaut ?">Valeurs par défaut</button>
+    <button class="btn btn-primary btn-sm ml-auto">Enregistrer</button>
+  </div>
+</form>

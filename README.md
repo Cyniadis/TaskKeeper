@@ -28,6 +28,15 @@ docker compose up -d --build
 
 Les données sont dans `./data` (volume monté sur `/data`).
 
+## Sauvegarde et restauration
+
+Dans **Paramètres → Sauvegarde** : « Exporter » télécharge un fichier JSON (tâches, courses,
+réglages, liste du jour) ; « Restaurer » le recharge. Le fichier est entièrement validé avant
+toute écriture et appliqué en une seule transaction : un fichier invalide ne modifie rien.
+
+Il n'y a pas de sauvegarde automatique : les données vivent dans `./data/taskkeeper.db`
+(volume Docker). Pensez à exporter de temps en temps, ou à copier ce dossier.
+
 ## Comparer linéaire / proportionnel
 
 ```bash

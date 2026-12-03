@@ -39,3 +39,89 @@ class PlanSettings:
         low = math.ceil(self.daily_budget * (1 - self.flexibility))
         high = math.floor(self.daily_budget * (1 + self.flexibility))
         return low, high
+
+
+# -- saisie / validation ----------------------------------------------------------------
+
+# (nom du champ, type, minimum, maximum). `flexibility_pct` est le champ de saisie en %
+# de `flexibility` (0,2 <-> 20).
+SETTING_FIELDS: list[tuple[str, type, float, float]] = [
+    ("daily_budget", int, 10, 600),
+    ("flexibility_pct", float, 0, 50),
+    ("lateness_speed", float, 0, 5),
+    ("proportional_factor", float, 0, 20),
+    ("proportional_cap", float, 0, 10),
+    ("weekday_bonus", float, 0, 20),
+    ("advance_days", int, 0, 7),
+    ("overdue_factor", float, 0.1, 5),
+    ("overdue_min_days", int, 0, 60),
+    ("overdue_max_days", int, 1, 365),
+    ("big_task_minutes", int, 1, 480),
+    ("max_big_overdue_per_day", int, 0, 10),
+]
+
+SETTING_LABELS = {
+    "daily_budget": "Budget quotidien",
+    "flexibility_pct": "Flexibilité",
+    "priority_mode": "Mode de priorité",
+    "lateness_speed": "Points par jour de retard",
+    "proportional_factor": "Points par intervalle de retard",
+    "proportional_cap": "Plafond",
+    "weekday_bonus": "Bonus du jour préféré",
+    "advance_days": "Avancement",
+    "overdue_factor": "Facteur",
+    "overdue_min_days": "Minimum",
+    "overdue_max_days": "Maximum",
+    "big_task_minutes": "Seuil d'une grosse tâche",
+    "max_big_overdue_per_day": "Grosses tâches imposées par jour",
+}
+
+
+def settings_to_form(settings: PlanSettings) -> dict[str, str]:
+    """Valeurs du formulaire (chaînes) pour des réglages donnés."""
+    values = {name: f"{getattr(settings, name):g}" for name, *_ in SETTING_FIELDS if name != "flexibility_pct"}
+    values["flexibility_pct"] = f"{settings.flexibility * 100:g}"
+    values["priority_mode"] = settings.priority_mode.value
+    return values
+
+
+def parse_settings(raw: dict[str, object]) -> tuple[PlanSettings | None, dict[str, str]]:
+    """Valide des valeurs brutes (chaînes d'un formulaire ou nombres d'un fichier).
+
+    Renvoie (réglages, {}) ou (None, erreurs par champ). La virgule décimale est acceptée.
+    """
+    errors: dict[str, str] = {}
+    values: dict[str, float | int] = {}
+    for name, kind, low, high in SETTING_FIELDS:
+        label = SETTING_LABELS[name]
+        text = str(raw.get(name, "")).strip().replace(",", ".")
+        try:
+            number = float(text)
+        except ValueError:
+            errors[name] = f"{label} : nombre attendu."
+            continue
+        if kind is int:
+            if not number.is_integer():
+                errors[name] = f"{label} : nombre entier attendu."
+                continue
+            number = int(number)
+        if not low <= number <= high:  # NaN et infini échouent aussi ici
+            errors[name] = f"{label} : entre {low:g} et {high:g}."
+            continue
+        values[name] = number
+
+    try:
+        mode = PriorityMode(str(raw.get("priority_mode", "")).strip())
+    except ValueError:
+        errors["priority_mode"] = "Mode de priorité inconnu."
+        mode = None
+
+    if "overdue_min_days" in values and "overdue_max_days" in values:
+        if values["overdue_max_days"] < values["overdue_min_days"]:
+            errors["overdue_max_days"] = "Le maximum doit être au moins égal au minimum."
+
+    if errors:
+        return None, errors
+
+    flexibility = float(values.pop("flexibility_pct")) / 100
+    return PlanSettings(flexibility=flexibility, priority_mode=mode, **values), {}

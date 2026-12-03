@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Paramètres · TaskKeeper{% endblock %}
+{% block content %}
+  <h1 class="text-lg font-bold leading-tight mb-2">Paramètres</h1>
+  <div class="space-y-3">
+    {% include "_settings_form.html" %}
+    {% include "_backup.html" %}
+  </div>
+{% endblock %}

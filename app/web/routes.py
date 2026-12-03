@@ -4,14 +4,16 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from ..deps import Services, get_services, get_today
 from ..domain.frequency import Period
 from ..domain.grocery import GroceryState
+from ..domain.settings import settings_to_form
 from ..domain.task import Task
+from ..persistence.backup import MAX_BYTES, BackupError
 from ..services.plan_service import weekend_date
 from ..services.task_service import SORTS, WEEKDAYS_FR, TaskInput
 from ..ui_format import format_date_fr, format_date_short_fr
@@ -29,14 +31,6 @@ _TABS = [
     ("onetime", "/ponctuelles", "Ponctuelles"),
     ("settings", "/parametres", "Paramètres"),
 ]
-
-
-def _placeholder(request: Request, active: str, title: str, today: date) -> HTMLResponse:
-    return templates.TemplateResponse(
-        request,
-        "placeholder.html",
-        {"tabs": _TABS, "active": active, "title": title, "today": today},
-    )
 
 
 # -- Aujourd'hui -------------------------------------------------------------
@@ -475,11 +469,115 @@ def task_reopen(
     return _screen_partial(request, services, today, "onetime", clear_modal=False)
 
 
-# -- pages à venir -------------------------------------------------------------
+# -- Paramètres et sauvegarde ----------------------------------------------------------
+
+def _settings_context(
+    services: Services, values: dict[str, str] | None = None,
+    errors: dict[str, str] | None = None, message: str | None = None, oob: bool = False,
+) -> dict:
+    return {
+        "v": values if values is not None else settings_to_form(services.settings_service.get()),
+        "errors": errors or {}, "message": message, "oob": oob,
+    }
+
+
+def _settings_partial(request: Request, services: Services, **kwargs) -> HTMLResponse:
+    return templates.TemplateResponse(request, "_settings_form.html", _settings_context(services, **kwargs))
+
+
+def _backup_partial(
+    request: Request, services: Services, summary=None, error: str | None = None,
+) -> HTMLResponse:
+    context = {"summary": summary, "restore_error": error, "refresh_settings": summary is not None}
+    if summary is not None:
+        # Les réglages restaurés remplacent ceux affichés (échange hors-cible).
+        context.update(_settings_context(services, oob=True))
+    return templates.TemplateResponse(request, "_backup.html", context)
+
 
 @router.get("/parametres", response_class=HTMLResponse)
-def settings_page(request: Request, today: date = Depends(get_today)):
-    return _placeholder(request, "settings", "Paramètres", today)
+def settings_page(
+    request: Request,
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    return templates.TemplateResponse(
+        request,
+        "settings.html",
+        {
+            "tabs": _TABS, "active": "settings", "title": "Paramètres", "today": today,
+            "summary": None, "restore_error": None, "refresh_settings": False,
+            **_settings_context(services),
+        },
+    )
+
+
+@router.post("/parametres/save", response_class=HTMLResponse)
+def settings_save(
+    request: Request,
+    daily_budget: str = Form(""),
+    flexibility_pct: str = Form(""),
+    priority_mode: str = Form(""),
+    lateness_speed: str = Form(""),
+    proportional_factor: str = Form(""),
+    proportional_cap: str = Form(""),
+    weekday_bonus: str = Form(""),
+    advance_days: str = Form(""),
+    overdue_factor: str = Form(""),
+    overdue_min_days: str = Form(""),
+    overdue_max_days: str = Form(""),
+    big_task_minutes: str = Form(""),
+    max_big_overdue_per_day: str = Form(""),
+    services: Services = Depends(get_services),
+):
+    raw = {
+        "daily_budget": daily_budget, "flexibility_pct": flexibility_pct,
+        "priority_mode": priority_mode, "lateness_speed": lateness_speed,
+        "proportional_factor": proportional_factor, "proportional_cap": proportional_cap,
+        "weekday_bonus": weekday_bonus, "advance_days": advance_days,
+        "overdue_factor": overdue_factor, "overdue_min_days": overdue_min_days,
+        "overdue_max_days": overdue_max_days, "big_task_minutes": big_task_minutes,
+        "max_big_overdue_per_day": max_big_overdue_per_day,
+    }
+    result = services.settings_service.save(raw)
+    if not result.ok:
+        # On renvoie ce que la personne a tapé, avec les erreurs ; rien n'est enregistré.
+        return _settings_partial(request, services, values=raw, errors=result.errors)
+    return _settings_partial(
+        request, services,
+        message="Enregistré. Régénérez la liste du jour pour en tenir compte.",
+    )
+
+
+@router.post("/parametres/reset", response_class=HTMLResponse)
+def settings_reset(request: Request, services: Services = Depends(get_services)):
+    services.settings_service.reset()
+    return _settings_partial(request, services, message="Valeurs par défaut rétablies.")
+
+
+@router.get("/parametres/export")
+def backup_export(
+    services: Services = Depends(get_services), today: date = Depends(get_today)
+):
+    return Response(
+        content=services.backup.export_json(today),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{services.backup.filename(today)}"'},
+    )
+
+
+@router.post("/parametres/import", response_class=HTMLResponse)
+def backup_import(
+    request: Request,
+    file: UploadFile = File(...),
+    services: Services = Depends(get_services),
+):
+    payload = file.file.read(MAX_BYTES + 1)
+    try:
+        summary = services.backup.restore_from(payload)
+    except BackupError as error:
+        return _backup_partial(request, services, error=str(error))
+    return _backup_partial(request, services, summary=summary)
 
 
 @router.get("/health")
