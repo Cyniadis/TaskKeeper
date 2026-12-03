@@ -1,0 +1,26 @@
+{# Fragment HTMX : racine id="library". La fiche (#task-modal) est en dehors. #}
+<div id="library" class="space-y-2">
+
+  <div class="flex items-center gap-2">
+    <form id="lib-filters" class="flex flex-1 flex-wrap items-center gap-2"
+          hx-get="/bibliotheque/liste" hx-trigger="input delay:200ms, change, submit"
+          hx-target="#library-list" hx-swap="innerHTML">
+      <input type="search" name="q" value="{{ q }}" placeholder="Rechercher…" autocomplete="off"
+             class="input input-bordered input-sm w-full min-w-0 flex-1 basis-32" aria-label="Rechercher une tâche">
+      <select name="sort" class="select select-bordered select-sm" aria-label="Trier par">
+        {% for key, label in sorts.items() %}
+          <option value="{{ key }}" {{ 'selected' if key == sort else '' }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <label class="label cursor-pointer gap-1 p-0 text-sm">
+        <input type="checkbox" name="late" value="1" class="checkbox checkbox-xs" {{ 'checked' if late else '' }}>
+        <span>En retard</span>
+      </label>
+    </form>
+    <button class="btn btn-primary btn-sm shrink-0"
+            hx-get="/taches/new?kind=recurring&back=library" hx-target="#task-modal" hx-swap="innerHTML">＋ Nouvelle</button>
+  </div>
+
+  <div id="library-list">{% include "_library_list.html" %}</div>
+</div>
+{% if clear_modal %}<div id="task-modal" hx-swap-oob="true"></div>{% endif %}

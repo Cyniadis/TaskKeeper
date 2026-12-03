@@ -1,4 +1,4 @@
-"""Routes web : « Aujourd'hui » et « Courses » sont réels ; les autres pages sont à venir."""
+"""Routes web : seule la page « Paramètres » est encore à venir."""
 from __future__ import annotations
 
 from datetime import date
@@ -9,8 +9,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from ..deps import Services, get_services, get_today
+from ..domain.frequency import Period
 from ..domain.grocery import GroceryState
+from ..domain.task import Task
 from ..services.plan_service import weekend_date
+from ..services.task_service import SORTS, WEEKDAYS_FR, TaskInput
 from ..ui_format import format_date_fr, format_date_short_fr
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -250,17 +253,229 @@ def groceries_delete(
     return _groceries_partial(request, services, mode)
 
 
-# -- pages à venir -------------------------------------------------------------
+# -- Bibliothèque, ponctuelles et fiche d'édition ---------------------------------------
+
+ICON_SUGGESTIONS = ["🍴", "👕", "🛏", "🛋️", "🌱", "🚘", "😺", "📞", "🧹", "🧺", "🛁", "🪟", "🗑️", "🛒", "📦", "🔧"]
+
+
+def _back(back: str) -> str:
+    """Écran à rafraîchir après une action de la fiche : 'library' ou 'onetime'."""
+    return back if back in ("library", "onetime") else "library"
+
+
+def _library_context(
+    services: Services, today: date, q: str = "", sort: str = "name", late: str = "",
+    clear_modal: bool = False,
+) -> dict:
+    sort = sort if sort in SORTS else "name"
+    return {
+        "rows": services.task.library(today, q, sort, late_only=bool(late)),
+        "q": q, "sort": sort, "late": bool(late), "sorts": SORTS, "weekdays": WEEKDAYS_FR,
+        "today": today, "clear_modal": clear_modal,
+    }
+
+
+def _onetime_context(services: Services, today: date, clear_modal: bool = False) -> dict:
+    todo, done = services.task.onetime()
+    return {"todo": todo, "done": done, "today": today, "clear_modal": clear_modal}
+
+
+def _screen_partial(
+    request: Request, services: Services, today: date, back: str,
+    q: str = "", sort: str = "name", late: str = "", clear_modal: bool = True,
+) -> HTMLResponse:
+    """Fragment de l'écran d'où la fiche a été ouverte (renvoyé après chaque action)."""
+    if _back(back) == "onetime":
+        return templates.TemplateResponse(
+            request, "_onetime.html", _onetime_context(services, today, clear_modal)
+        )
+    return templates.TemplateResponse(
+        request, "_library.html", _library_context(services, today, q, sort, late, clear_modal)
+    )
+
+
+def _input_from_task(task: Task) -> TaskInput:
+    freq = task.frequency_obj
+    return TaskInput(
+        kind=task.kind.value, id=task.id, name=task.name, icon=task.icon,
+        duration=str(task.duration), freq_count=str(freq.count), freq_period=freq.period.value,
+        initial_priority=f"{task.initial_priority:g}",
+        preferred_weekday="" if task.preferred_weekday is None else str(task.preferred_weekday),
+        prereq_id=task.prereq_id or "", prereq_window_days=str(task.prereq_window_days),
+        done_date=task.done_date.isoformat() if task.done_date and task.is_recurring else "",
+        due_date=task.due_override.isoformat() if task.due_override and not task.is_recurring else "",
+    )
+
+
+def _modal(
+    request: Request, services: Services, today: date, back: str,
+    data: TaskInput, errors: dict[str, str] | None = None,
+) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "_task_modal.html",
+        {
+            "d": data, "errors": errors or {}, "is_new": not data.id, "back": _back(back),
+            "options": services.task.recurring_options(data.id),
+            "weekdays": list(enumerate(WEEKDAYS_FR)),
+            "periods": [p.value for p in Period], "icons": ICON_SUGGESTIONS, "today": today,
+        },
+    )
+
 
 @router.get("/bibliotheque", response_class=HTMLResponse)
-def library_page(request: Request, today: date = Depends(get_today)):
-    return _placeholder(request, "library", "Bibliothèque", today)
+def library_page(
+    request: Request,
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    return templates.TemplateResponse(
+        request,
+        "library.html",
+        {
+            "tabs": _TABS, "active": "library", "title": "Bibliothèque",
+            **_library_context(services, today),
+        },
+    )
+
+
+@router.get("/bibliotheque/liste", response_class=HTMLResponse)
+def library_list(
+    request: Request,
+    q: str = "",
+    sort: str = "name",
+    late: str = "",
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    """Liste seule (recherche / tri / filtre) : remplace le contenu de #library-list."""
+    return templates.TemplateResponse(
+        request, "_library_list.html", _library_context(services, today, q, sort, late)
+    )
 
 
 @router.get("/ponctuelles", response_class=HTMLResponse)
-def onetime_page(request: Request, today: date = Depends(get_today)):
-    return _placeholder(request, "onetime", "Tâches ponctuelles", today)
+def onetime_page(
+    request: Request,
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    return templates.TemplateResponse(
+        request,
+        "onetime.html",
+        {
+            "tabs": _TABS, "active": "onetime", "title": "Tâches ponctuelles",
+            **_onetime_context(services, today),
+        },
+    )
 
+
+@router.get("/taches/new", response_class=HTMLResponse)
+def task_new(
+    request: Request,
+    kind: str = "recurring",
+    back: str = "library",
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    kind = "onetime" if kind == "onetime" else "recurring"
+    return _modal(request, services, today, back, TaskInput(kind=kind))
+
+
+@router.get("/taches/{task_id}/edit", response_class=HTMLResponse)
+def task_edit(
+    task_id: str,
+    request: Request,
+    back: str = "library",
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    task = services.task.get(task_id)
+    if task is None:
+        return _screen_partial(request, services, today, back)
+    return _modal(request, services, today, back, _input_from_task(task))
+
+
+@router.post("/taches/save", response_class=HTMLResponse)
+def task_save(
+    request: Request,
+    id: str = Form(""),
+    kind: str = Form("recurring"),
+    back: str = Form("library"),
+    name: str = Form(""),
+    icon: str = Form(""),
+    duration: str = Form("10"),
+    freq_count: str = Form("1"),
+    freq_period: str = Form("semaine"),
+    initial_priority: str = Form("5"),
+    preferred_weekday: str = Form(""),
+    prereq_id: str = Form(""),
+    prereq_window_days: str = Form("1"),
+    done_date: str = Form(""),
+    due_date: str = Form(""),
+    q: str = Form(""),
+    sort: str = Form("name"),
+    late: str = Form(""),
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    data = TaskInput(
+        kind=kind, id=id, name=name, icon=icon, duration=duration, freq_count=freq_count,
+        freq_period=freq_period, initial_priority=initial_priority,
+        preferred_weekday=preferred_weekday, prereq_id=prereq_id,
+        prereq_window_days=prereq_window_days, done_date=done_date, due_date=due_date,
+    )
+    result = services.task.save(data, today)
+    if not result.ok:
+        # On garde la fiche ouverte, avec les erreurs, sans toucher à la liste.
+        response = _modal(request, services, today, back, data, result.errors)
+        response.headers["HX-Retarget"] = "#task-modal"
+        response.headers["HX-Reswap"] = "innerHTML"
+        return response
+    return _screen_partial(request, services, today, back, q, sort, late)
+
+
+@router.post("/taches/{task_id}/delete", response_class=HTMLResponse)
+def task_delete(
+    task_id: str,
+    request: Request,
+    back: str = Form("library"),
+    q: str = Form(""),
+    sort: str = Form("name"),
+    late: str = Form(""),
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    services.task.delete(task_id)
+    return _screen_partial(request, services, today, back, q, sort, late)
+
+
+@router.post("/taches/{task_id}/add-today", response_class=HTMLResponse)
+def task_add_today(
+    task_id: str,
+    request: Request,
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    """Ponctuelle : l'imposer aujourd'hui (elle rejoint la liste du jour si elle existe)."""
+    task = services.task.get(task_id)
+    if task is not None and not task.is_recurring and not task.is_finished:
+        services.plan.reschedule(task_id, today, today)
+    return _screen_partial(request, services, today, "onetime", clear_modal=False)
+
+
+@router.post("/taches/{task_id}/reopen", response_class=HTMLResponse)
+def task_reopen(
+    task_id: str,
+    request: Request,
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    services.task.reopen(task_id)
+    return _screen_partial(request, services, today, "onetime", clear_modal=False)
+
+
+# -- pages à venir -------------------------------------------------------------
 
 @router.get("/parametres", response_class=HTMLResponse)
 def settings_page(request: Request, today: date = Depends(get_today)):

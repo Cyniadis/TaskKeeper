@@ -1,0 +1,34 @@
+{# Contenu de #library-list : remplacé tel quel quand on recherche / trie / filtre. #}
+<p class="text-xs opacity-60 px-1 mb-1">{{ rows | length }} tâche{{ 's' if rows | length > 1 else '' }}</p>
+
+{% if not rows %}
+  <div class="alert py-2 text-sm">Aucune tâche ne correspond.</div>
+{% else %}
+  <ul class="bg-base-100 rounded-box shadow divide-y divide-base-300">
+    {% for r in rows %}
+      {% set t = r.task %}
+      <li>
+        <button type="button" class="flex w-full items-center gap-2 px-2 py-1.5 text-left"
+                hx-get="/taches/{{ t.id }}/edit?back=library" hx-target="#task-modal" hx-swap="innerHTML"
+                aria-label="Modifier {{ t.name }}">
+          <span class="shrink-0" aria-hidden="true">{{ t.icon }}</span>
+          <div class="min-w-0 flex-1 leading-tight">
+            <div class="text-sm break-words">{{ t.name }}</div>
+            <div class="text-xs opacity-60 break-words">
+              {{ t.frequency }} · {{ t.duration }} min · prio {{ '%g' | format(t.initial_priority) }}
+              {%- if t.preferred_weekday is not none %} · 📌 {{ weekdays[t.preferred_weekday] }}{% endif %}
+              {%- if r.prereq_name %} · ↳ après {{ r.prereq_name }}{% endif %}
+            </div>
+          </div>
+          {% if r.status == 'late' %}
+            <span class="badge badge-error badge-sm shrink-0" title="Échéance dépassée">+{{ r.late_days }} j</span>
+          {% elif r.status == 'today' %}
+            <span class="badge badge-warning badge-sm shrink-0">aujourd'hui</span>
+          {% else %}
+            <span class="badge badge-ghost badge-sm shrink-0" title="{{ r.due | date_fr }}">dans {{ r.days_until_due }} j</span>
+          {% endif %}
+        </button>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}

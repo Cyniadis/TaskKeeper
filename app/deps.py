@@ -13,6 +13,7 @@ from .persistence.db import (
 )
 from .services.grocery_service import GroceryService
 from .services.plan_service import PlanService
+from .services.task_service import TaskService
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Services:
     settings: SettingsRepository
     plan: PlanService
     grocery: GroceryService
+    task: TaskService
 
 
 def build_services(engine: Engine) -> Services:
@@ -34,6 +36,7 @@ def build_services(engine: Engine) -> Services:
         settings=settings,
         plan=PlanService(tasks, PlanRepository(engine), settings),
         grocery=GroceryService(groceries),
+        task=TaskService(tasks),
     )
 
 

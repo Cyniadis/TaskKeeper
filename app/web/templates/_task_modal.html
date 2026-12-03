@@ -1,0 +1,142 @@
+{# Fiche d'édition / de création, injectée dans #task-modal.
+   Succès : la réponse remplace #library ou #onetime et vide la fiche (hx-swap-oob).
+   Erreurs : la fiche est renvoyée avec les messages (HX-Retarget côté serveur). #}
+{% set target = '#onetime' if back == 'onetime' else '#library' %}
+{% set is_rec = d.kind == 'recurring' %}
+
+{% macro err(key) %}
+  {% if errors.get(key) %}<span class="text-error text-xs" role="alert">{{ errors[key] }}</span>{% endif %}
+{% endmacro %}
+
+<dialog class="modal modal-open" aria-modal="true" aria-labelledby="task-modal-title"
+        onkeydown="if (event.key === 'Escape') document.getElementById('task-modal').innerHTML = ''">
+  <div class="modal-box w-11/12 max-w-md p-4 max-h-[92vh]">
+    <h3 id="task-modal-title" class="font-bold text-lg mb-2">
+      {% if is_new %}{{ 'Nouvelle tâche' if is_rec else 'Nouvelle ponctuelle' }}{% else %}Modifier la tâche{% endif %}
+    </h3>
+
+    {% if errors.get('form') %}
+      <div class="alert alert-error py-2 text-sm mb-2" role="alert">{{ errors['form'] }}</div>
+    {% endif %}
+
+    <form class="space-y-2" hx-post="/taches/save" hx-target="{{ target }}" hx-swap="outerHTML"
+          {% if back != 'onetime' %}hx-include="#lib-filters"{% endif %}>
+      <input type="hidden" name="id" value="{{ d.id }}">
+      <input type="hidden" name="kind" value="{{ d.kind }}">
+      <input type="hidden" name="back" value="{{ back }}">
+
+      <label class="form-control">
+        <span class="label-text text-sm">Nom</span>
+        <input type="text" name="name" value="{{ d.name }}" required maxlength="80" autofocus
+               class="input input-bordered input-sm {{ 'input-error' if errors.get('name') else '' }}">
+        {{ err('name') }}
+      </label>
+
+      <div class="space-y-1">
+        <div class="flex items-end gap-2">
+          <label class="form-control w-24">
+            <span class="label-text text-sm">Icône</span>
+            <input id="f-icon" type="text" name="icon" value="{{ d.icon }}" maxlength="12" placeholder="🔧"
+                   class="input input-bordered input-sm text-center">
+          </label>
+          <label class="form-control flex-1">
+            <span class="label-text text-sm">Durée (min)</span>
+            <input type="number" name="duration" value="{{ d.duration }}" min="1" max="480" required inputmode="numeric"
+                   class="input input-bordered input-sm {{ 'input-error' if errors.get('duration') else '' }}">
+          </label>
+        </div>
+        {{ err('duration') }}
+        <div class="flex flex-wrap gap-0.5" role="group" aria-label="Icônes suggérées">
+          {% for e in icons %}
+            <button type="button" class="btn btn-ghost btn-xs px-1"
+                    onclick="document.getElementById('f-icon').value = this.textContent.trim()">{{ e }}</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      {% if is_rec %}
+        <div>
+          <span class="label-text text-sm">Fréquence</span>
+          <div class="join w-full">
+            <input type="number" name="freq_count" value="{{ d.freq_count }}" min="1" max="99" required inputmode="numeric"
+                   class="input input-bordered input-sm join-item w-16" aria-label="Nombre de fois">
+            <span class="join-item bg-base-200 px-2 text-sm flex items-center border border-base-content/20">×</span>
+            <select name="freq_period" class="select select-bordered select-sm join-item flex-1 min-w-0" aria-label="Par">
+              {% for p in periods %}
+                <option value="{{ p }}" {{ 'selected' if p == d.freq_period else '' }}>par {{ p }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {{ err('frequency') }}
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <label class="form-control">
+            <span class="label-text text-sm">Priorité (0–30)</span>
+            <input type="text" name="initial_priority" value="{{ d.initial_priority }}" inputmode="decimal" required
+                   class="input input-bordered input-sm {{ 'input-error' if errors.get('initial_priority') else '' }}">
+            {{ err('initial_priority') }}
+          </label>
+          <label class="form-control">
+            <span class="label-text text-sm">Jour préféré</span>
+            <select name="preferred_weekday" class="select select-bordered select-sm">
+              <option value="">Aucun</option>
+              {% for i, label in weekdays %}
+                <option value="{{ i }}" {{ 'selected' if d.preferred_weekday == i | string else '' }}>{{ label | capitalize }}</option>
+              {% endfor %}
+            </select>
+            {{ err('preferred_weekday') }}
+          </label>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <label class="form-control col-span-2">
+            <span class="label-text text-sm">Prérequis</span>
+            <select name="prereq_id" class="select select-bordered select-sm {{ 'select-error' if errors.get('prereq_id') else '' }}">
+              <option value="">Aucun</option>
+              {% for o in options %}
+                <option value="{{ o.id }}" {{ 'selected' if o.id == d.prereq_id else '' }}>{{ o.icon }} {{ o.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-control">
+            <span class="label-text text-sm" title="Le prérequis doit avoir été fait il y a au plus N jours">Fenêtre (j)</span>
+            <input type="number" name="prereq_window_days" value="{{ d.prereq_window_days }}" min="0" max="30" inputmode="numeric"
+                   class="input input-bordered input-sm">
+          </label>
+        </div>
+        {{ err('prereq_id') }}{{ err('prereq_window_days') }}
+
+        <label class="form-control">
+          <span class="label-text text-sm">Dernière réalisation</span>
+          <input type="date" name="done_date" value="{{ d.done_date }}" max="{{ today.isoformat() }}"
+                 class="input input-bordered input-sm {{ 'input-error' if errors.get('done_date') else '' }}">
+          {{ err('done_date') }}
+        </label>
+      {% else %}
+        <label class="form-control">
+          <span class="label-text text-sm">Échéance (optionnelle)</span>
+          <input type="date" name="due_date" value="{{ d.due_date }}"
+                 class="input input-bordered input-sm {{ 'input-error' if errors.get('due_date') else '' }}">
+          <span class="label-text-alt opacity-60">Avec une échéance, la tâche rejoint la liste du jour dès qu'elle arrive.</span>
+          {{ err('due_date') }}
+        </label>
+      {% endif %}
+
+      <div class="modal-action mt-3 flex items-center gap-2">
+        {% if not is_new %}
+          <button type="button" class="btn btn-ghost btn-sm text-error mr-auto px-2"
+                  title="Supprimer" aria-label="Supprimer {{ d.name }}"
+                  hx-post="/taches/{{ d.id }}/delete" hx-target="{{ target }}" hx-swap="outerHTML"
+                  {% if back != 'onetime' %}hx-include="#lib-filters"{% endif %}
+                  hx-vals='{"back": "{{ back }}"}'
+                  hx-confirm="Supprimer « {{ d.name }} » ?">🗑</button>
+        {% endif %}
+        <button type="button" class="btn btn-ghost btn-sm"
+                onclick="document.getElementById('task-modal').innerHTML = ''">Annuler</button>
+        <button class="btn btn-primary btn-sm">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+  <div class="modal-backdrop" onclick="document.getElementById('task-modal').innerHTML = ''"></div>
+</dialog>

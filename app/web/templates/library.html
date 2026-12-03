@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Bibliothèque · TaskKeeper{% endblock %}
+{% block content %}
+  <h1 class="text-lg font-bold leading-tight mb-2">Bibliothèque</h1>
+  {# Emplacement de la fiche d'édition : hors de #library pour survivre à son rafraîchissement #}
+  <div id="task-modal"></div>
+  {% include "_library.html" %}
+{% endblock %}

@@ -1,0 +1,67 @@
+{# Fragment HTMX : racine id="onetime". #}
+<div id="onetime" class="space-y-2">
+
+  <div class="flex items-center justify-between gap-2">
+    <p class="text-xs opacity-60 px-1">{{ todo | length }} à faire</p>
+    <button class="btn btn-primary btn-sm"
+            hx-get="/taches/new?kind=onetime&back=onetime" hx-target="#task-modal" hx-swap="innerHTML">＋ Nouvelle</button>
+  </div>
+
+  {% if not todo %}
+    <div class="alert py-2 text-sm">Rien à faire pour le moment 🎉</div>
+  {% else %}
+    <ul class="bg-base-100 rounded-box shadow divide-y divide-base-300">
+      {% for t in todo %}
+        {% set due = t.due_override %}
+        <li class="flex items-center gap-1 pr-2">
+          <button type="button" class="flex flex-1 min-w-0 items-center gap-2 px-2 py-1.5 text-left"
+                  hx-get="/taches/{{ t.id }}/edit?back=onetime" hx-target="#task-modal" hx-swap="innerHTML"
+                  aria-label="Modifier {{ t.name }}">
+            <span class="shrink-0" aria-hidden="true">{{ t.icon }}</span>
+            <div class="min-w-0 flex-1 leading-tight">
+              <div class="text-sm break-words">{{ t.name }}</div>
+              <div class="text-xs opacity-60">{{ t.duration }} min</div>
+            </div>
+            {# Pas d'échéance : rien à afficher, ça laisse la place au nom #}
+            {% if due is none %}
+            {% elif due < today %}
+              <span class="badge badge-error badge-sm shrink-0">échue +{{ (today - due).days }} j</span>
+            {% elif due == today %}
+              <span class="badge badge-warning badge-sm shrink-0">aujourd'hui</span>
+            {% else %}
+              <span class="badge badge-ghost badge-sm shrink-0">{{ due | date_short_fr }}</span>
+            {% endif %}
+          </button>
+          {% if due is none or due > today %}
+            <button class="btn btn-outline btn-xs shrink-0" title="Ajouter à la liste du jour"
+                    hx-post="/taches/{{ t.id }}/add-today" hx-target="#onetime" hx-swap="outerHTML">＋ Aujourd'hui</button>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if done %}
+    <details class="bg-base-100 rounded-box shadow">
+      <summary class="px-3 py-1.5 text-xs font-semibold uppercase opacity-60 cursor-pointer">
+        ✓ Terminées ({{ done | length }})
+      </summary>
+      <ul class="divide-y divide-base-300 border-t border-base-300">
+        {% for t in done %}
+          <li class="flex items-center gap-1 pr-2">
+            <button type="button" class="flex flex-1 min-w-0 items-center gap-2 px-2 py-1.5 text-left"
+                    hx-get="/taches/{{ t.id }}/edit?back=onetime" hx-target="#task-modal" hx-swap="innerHTML"
+                    aria-label="Modifier {{ t.name }}">
+              <span class="shrink-0" aria-hidden="true">{{ t.icon }}</span>
+              <span class="flex-1 min-w-0 text-sm line-through opacity-50 break-words">{{ t.name }}</span>
+              <span class="text-xs opacity-50 shrink-0">{{ t.done_date | date_short_fr }}</span>
+            </button>
+            <button class="btn btn-ghost btn-xs shrink-0" title="Remettre à faire"
+                    hx-post="/taches/{{ t.id }}/reopen" hx-target="#onetime" hx-swap="outerHTML">↩ Refaire</button>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+</div>
+{% if clear_modal %}<div id="task-modal" hx-swap-oob="true"></div>{% endif %}
