@@ -28,6 +28,13 @@ docker compose up -d --build
 
 Les données sont dans `./data` (volume monté sur `/data`).
 
+## Calendrier
+
+L'onglet **Calendrier** (lecture seule) affiche les tâches par semaine ou par mois. Une tâche est
+placée à son échéance ; si elle est en retard, sur aujourd'hui. Les récurrentes sont répétées à
+chaque intervalle (« estimées », en supposant qu'elles soient faites à l'échéance). Les ponctuelles
+sans échéance n'apparaissent pas.
+
 ## Fichiers CSS / JS (embarqués)
 
 Le site n'utilise aucun service externe : le CSS (Tailwind + DaisyUI) et htmx sont dans

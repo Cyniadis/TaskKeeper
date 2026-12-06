@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Calendrier · TaskKeeper{% endblock %}
+
+{# Entrée d'une tâche : icône + nom + durée. Le style dit l'état (retard, prévue, estimée, faite). #}
+{% macro entry_row(e) %}
+  {% set t = e.task %}
+  <li class="flex items-center gap-2 px-2 py-1.5 text-sm
+             {{ 'opacity-50' if e.status == 'estimate' }} {{ 'opacity-60 line-through' if e.status == 'done' }}">
+    <span aria-hidden="true">{{ t.icon }}</span>
+    <span class="flex-1 min-w-0 break-words leading-tight">{{ t.name }}</span>
+    {% if e.status == 'late' %}<span class="badge badge-error badge-sm shrink-0">en retard</span>
+    {% elif e.status == 'estimate' %}<span class="badge badge-ghost badge-sm shrink-0">estimée</span>
+    {% elif e.status == 'done' %}<span class="badge badge-success badge-sm shrink-0">faite</span>{% endif %}
+    <span class="text-xs opacity-60 shrink-0">{{ t.duration }} min</span>
+  </li>
+{% endmacro %}
+
+{% block content %}
+  <h1 class="text-lg font-bold leading-tight mb-2">Calendrier</h1>
+
+  <div class="space-y-2">
+    {# Semaine / Mois #}
+    <div class="join w-full">
+      {% for key, name in views.items() %}
+        <a href="/calendrier?vue={{ key }}&date={{ cal.anchor.isoformat() }}"
+           class="join-item btn btn-sm flex-1 {{ 'btn-primary' if cal.view == key else '' }}"
+           {% if cal.view == key %}aria-current="true"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </div>
+
+    {# Navigation #}
+    <div class="flex items-center justify-between gap-2">
+      <a class="btn btn-ghost btn-sm" href="/calendrier?vue={{ cal.view }}&date={{ cal.previous.isoformat() }}" aria-label="Période précédente">◀</a>
+      <div class="text-center leading-tight">
+        <div class="font-semibold">{{ label }}</div>
+        <a class="link text-xs" href="/calendrier?vue={{ cal.view }}">Aujourd'hui</a>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/calendrier?vue={{ cal.view }}&date={{ cal.next.isoformat() }}" aria-label="Période suivante">▶</a>
+    </div>
+
+    {% if cal.view == 'semaine' %}
+      <div class="space-y-2">
+        {% for day in cal.weeks[0] %}
+          <section class="bg-base-100 rounded-box shadow {{ 'ring-2 ring-primary' if day.is_today }}">
+            <header class="flex items-baseline justify-between px-2 pt-1.5">
+              <h2 class="text-sm font-semibold">{{ day.date | date_short_fr }}{% if day.is_today %} <span class="badge badge-primary badge-sm">aujourd'hui</span>{% endif %}</h2>
+              {% if day.minutes %}<span class="text-xs opacity-60">{{ day.minutes }} min</span>{% endif %}
+            </header>
+            {% if day.entries %}
+              <ul class="divide-y divide-base-300">{% for e in day.entries %}{{ entry_row(e) }}{% endfor %}</ul>
+            {% else %}
+              <p class="px-2 pb-1.5 text-xs opacity-50">Rien de prévu</p>
+            {% endif %}
+          </section>
+        {% endfor %}
+      </div>
+
+    {% else %}
+      <div class="bg-base-100 rounded-box shadow p-1">
+        <div class="grid grid-cols-7 text-center text-xs opacity-60 pb-1">
+          {% for w in weekdays %}<div>{{ w }}</div>{% endfor %}
+        </div>
+        <div class="grid grid-cols-7 gap-px bg-base-300 rounded overflow-hidden">
+          {% for week in cal.weeks %}{% for day in week %}
+            <a href="/calendrier?vue=mois&date={{ cal.anchor.isoformat() }}&jour={{ day.date.isoformat() }}"
+               aria-label="{{ day.date | date_fr }} : {{ day.entries | length }} tâche(s)"
+               class="min-h-14 p-0.5 bg-base-100 flex flex-col items-center
+                      {{ 'opacity-40' if not day.in_period }}
+                      {{ 'outline outline-2 -outline-offset-2 outline-primary' if selected_day and selected_day.date == day.date }}">
+              <span class="text-xs {{ 'bg-primary text-primary-content rounded-full px-1.5' if day.is_today }}">{{ day.date.day }}</span>
+              <span class="flex flex-wrap justify-center text-[11px] leading-none gap-px mt-0.5">
+                {% for e in day.entries[:4] %}
+                  <span class="{{ 'opacity-40' if e.status == 'estimate' }} {{ 'bg-error/20 rounded' if e.status == 'late' }}">{{ e.task.icon }}</span>
+                {% endfor %}
+                {% if day.entries | length > 4 %}<span class="opacity-60">+{{ day.entries | length - 4 }}</span>{% endif %}
+              </span>
+            </a>
+          {% endfor %}{% endfor %}
+        </div>
+      </div>
+
+      {% if selected_day %}
+        <section class="bg-base-100 rounded-box shadow">
+          <header class="flex items-baseline justify-between px-2 pt-1.5">
+            <h2 class="text-sm font-semibold">{{ selected_day.date | date_fr }}</h2>
+            {% if selected_day.minutes %}<span class="text-xs opacity-60">{{ selected_day.minutes }} min</span>{% endif %}
+          </header>
+          {% if selected_day.entries %}
+            <ul class="divide-y divide-base-300">{% for e in selected_day.entries %}{{ entry_row(e) }}{% endfor %}</ul>
+          {% else %}
+            <p class="px-2 pb-1.5 text-xs opacity-50">Rien de prévu</p>
+          {% endif %}
+        </section>
+      {% endif %}
+    {% endif %}
+
+    <p class="text-xs opacity-60 px-1">
+      Une tâche en retard est placée sur aujourd'hui. Les occurrences « estimées » supposent que la tâche
+      est faite à son échéance. Calendrier en lecture seule.
+    </p>
+  </div>
+{% endblock %}

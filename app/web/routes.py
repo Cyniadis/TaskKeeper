@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
@@ -14,6 +14,7 @@ from ..domain.grocery import GroceryState
 from ..domain.settings import settings_to_form
 from ..domain.task import Task
 from ..persistence.backup import MAX_BYTES, BackupError
+from ..services import calendar_service
 from ..services.plan_service import weekend_date
 from ..services.task_service import SORTS, WEEKDAYS_FR, TaskInput
 from ..ui_format import format_date_fr, format_date_short_fr
@@ -38,6 +39,7 @@ router = APIRouter()
 
 _TABS = [
     ("today", "/", "Aujourd'hui"),
+    ("calendar", "/calendrier", "Calendrier"),
     ("groceries", "/courses", "Courses"),
     ("library", "/bibliotheque", "Bibliothèque"),
     ("onetime", "/ponctuelles", "Ponctuelles"),
@@ -150,6 +152,50 @@ def plan_unschedule(
 ):
     services.plan.unschedule(task_id)
     return _plan_partial(request, services, today)
+
+
+# -- Calendrier (lecture seule) ------------------------------------------------
+
+_MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+           "septembre", "octobre", "novembre", "décembre"]
+
+
+def _parse_day(raw: str) -> date | None:
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+@router.get("/calendrier", response_class=HTMLResponse)
+def calendar_page(
+    request: Request,
+    vue: str = "mois",
+    date_: str = Query("", alias="date"),
+    jour: str = "",
+    services: Services = Depends(get_services),
+    today: date = Depends(get_today),
+):
+    anchor = _parse_day(date_) or today
+    cal = calendar_service.build(services.tasks.get_all(), today, vue, anchor)
+    selected = _parse_day(jour) or today
+    selected_day = next((d for w in cal.weeks for d in w if d.date == selected), None)
+    if cal.view == "semaine":
+        first, last = cal.start, cal.end
+        label = (f"{first.day} {_MONTHS[first.month - 1]} – {last.day} {_MONTHS[last.month - 1]} {last.year}"
+                 if first.month != last.month else
+                 f"{first.day} – {last.day} {_MONTHS[last.month - 1]} {last.year}")
+    else:
+        label = f"{_MONTHS[anchor.month - 1].capitalize()} {anchor.year}"
+    return templates.TemplateResponse(
+        request,
+        "calendar.html",
+        {
+            "tabs": _TABS, "active": "calendar", "title": "Calendrier", "today": today,
+            "cal": cal, "label": label, "views": calendar_service.VIEWS,
+            "selected_day": selected_day, "weekdays": [w[:3].capitalize() for w in WEEKDAYS_FR],
+        },
+    )
 
 
 # -- Courses -----------------------------------------------------------------------
