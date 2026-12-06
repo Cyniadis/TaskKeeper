@@ -19,6 +19,18 @@ from ..services.task_service import SORTS, WEEKDAYS_FR, TaskInput
 from ..ui_format import format_date_fr, format_date_short_fr
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+def _asset_version() -> str:
+    """Date de modification de app.css : sert à contourner le cache du navigateur."""
+    try:
+        return str(int((STATIC_DIR / "css" / "app.css").stat().st_mtime))
+    except OSError:
+        return "0"
+
+
+templates.env.globals["asset_v"] = _asset_version()
 templates.env.filters["date_fr"] = format_date_fr
 templates.env.filters["date_short_fr"] = format_date_short_fr
 

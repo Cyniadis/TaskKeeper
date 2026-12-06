@@ -4,11 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}TaskKeeper{% endblock %}</title>
-  {# Étape 1 : DaisyUI/Tailwind/HTMX via CDN. Ils seront embarqués localement
-     (sans dépendre d'Internet) avant le déploiement sur le NAS. #}
-  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/htmx.org@2"></script>
+  {# Tout est servi par l'application elle-même (aucun accès à Internet nécessaire).
+     `asset_v` change quand app.css change : le navigateur recharge le nouveau fichier. #}
+  <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v }}">
+  <script src="/static/js/htmx.min.js?v={{ asset_v }}" defer></script>
   <script>
     // Thème clair/sombre : suit le système, mémorisé après un choix manuel.
     (function () {

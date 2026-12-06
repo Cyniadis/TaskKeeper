@@ -1,0 +1,10 @@
+{
+  "name": "taskkeeper-assets",
+  "private": true,
+  "description": "Compilation du CSS (Tailwind + DaisyUI) et copie de HTMX. Utilisé uniquement au build, jamais au runtime.",
+  "devDependencies": {
+    "daisyui": "4.12.23",
+    "htmx.org": "2.0.4",
+    "tailwindcss": "3.4.17"
+  }
+}

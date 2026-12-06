@@ -28,6 +28,22 @@ docker compose up -d --build
 
 Les données sont dans `./data` (volume monté sur `/data`).
 
+## Fichiers CSS / JS (embarqués)
+
+Le site n'utilise aucun service externe : le CSS (Tailwind + DaisyUI) et htmx sont dans
+`app/web/static/` et servis par l'application. Ils sont versionnés dans git, donc **lancer
+l'application en local ne demande pas Node**. Docker les recompile à chaque build (Node n'existe
+que dans l'étape de build, pas dans l'image finale).
+
+Après avoir modifié des classes CSS dans un template :
+
+```bash
+./scripts/build_assets.sh   # nécessite Node ; met à jour app/web/static/css/app.css
+```
+
+Un test (`tests/test_assets.py`) échoue si `app.css` n'est plus à jour par rapport aux templates
+(quand `node_modules` est installé).
+
 ## Sauvegarde et restauration
 
 Dans **Paramètres → Sauvegarde** : « Exporter » télécharge un fichier JSON (tâches, courses,
